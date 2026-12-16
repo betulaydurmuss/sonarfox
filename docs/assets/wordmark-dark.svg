@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="96" viewBox="0 0 440 96">
+  <g fill="none" stroke="#fb923c" stroke-linecap="round">
+    <path d="M30 70 A16 16 0 0 1 46 54" stroke-width="5"/>
+    <path d="M30 70 A30 30 0 0 1 60 40" stroke-width="5" opacity="0.7"/>
+    <path d="M30 70 A44 44 0 0 1 74 26" stroke-width="5" opacity="0.4"/>
+  </g>
+  <circle cx="30" cy="70" r="6" fill="#fb923c"/>
+  <text x="104" y="60" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="44" font-weight="600" letter-spacing="-0.5" fill="#f5f5f4">sonarfox</text>
+  <text x="106" y="84" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" letter-spacing="0.3" fill="#a8a29e">which systems are on the network, from the packets alone</text>
+</svg>
