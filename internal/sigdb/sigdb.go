@@ -388,11 +388,14 @@ func (s *Sig) score(f fingerprint.Fingerprint) Candidate {
 	for _, w := range weights {
 		ch := Check{Field: w.Field, Weight: w.Weight}
 		var ok bool
+		var half bool
 		switch w.Field {
 		case "opts":
 			ch.Got = orDash(f.Layout)
 			ch.Want = strings.Join(dashAll(s.Opts), " | ")
 			ok = len(s.Opts) == 0 || slices.Contains(s.Opts, f.Layout)
+			// The same options in another order point at a relative.
+			half = !ok && sameSet(s.Opts, f.Layout)
 		case "ttl":
 			ch.Got = strconv.Itoa(f.InitTTL)
 			ch.Want = joinInts(s.TTL)
@@ -413,10 +416,13 @@ func (s *Sig) score(f fingerprint.Fingerprint) Candidate {
 			}
 			ch.Want = strings.Join(alts, " | ")
 			ok = len(s.Quirks) == 0
+			off := 99
 			for _, q := range s.Quirks {
 				d := diff(relevant(q, f.Version), got)
 				ok = ok || d == 0
+				off = min(off, d)
 			}
+			half = !ok && off == 1
 		case "ws":
 			ch.Got = numOrDash(f.WScale)
 			ch.Want = joinInts(s.WScale)
@@ -432,6 +438,8 @@ func (s *Sig) score(f fingerprint.Fingerprint) Candidate {
 			ch.Want, ch.Weight = "*", 0
 		case ok:
 			ch.Points = w.Weight
+		case half:
+			ch.Points = w.Weight / 2
 		}
 		points += ch.Points
 		total += ch.Weight
@@ -486,6 +494,20 @@ func diff(a, b []string) int {
 		}
 	}
 	return n
+}
+
+func sameSet(alts []string, layout string) bool {
+	norm := func(l string) string {
+		p := strings.Split(l, ",")
+		slices.Sort(p)
+		return strings.Join(p, ",")
+	}
+	for _, a := range alts {
+		if norm(a) == norm(layout) {
+			return true
+		}
+	}
+	return false
 }
 
 func joinInts(v []int) string {

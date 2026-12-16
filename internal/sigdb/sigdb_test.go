@@ -79,6 +79,19 @@ func TestChecksExplainTheScore(t *testing.T) {
 	}
 }
 
+func TestPartialCredit(t *testing.T) {
+	db, err := Load(strings.NewReader("os A\nfamily linux\nsyn ttl=64 opts=M,S,T,N,W quirks=df,id+\n"), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same options in another order, one quirk off.
+	r := db.Match(fp(t, "syn v4 ttl=64 mss=1460 win=1 ws=7 opts=M,N,W,S,T quirks=df"))
+	// opts 15 of 30, ttl 20 of 20, quirks 7 of 15: 42 of 65.
+	if r.Best().Score != 65 {
+		t.Fatalf("%d %+v", r.Best().Score, r.Best().Checks)
+	}
+}
+
 func TestUnknown(t *testing.T) {
 	r := Default().Match(fp(t, "syn v4 ttl=255 mss=1460 win=32768 ws=0 opts=M,N,W,N,N,T,S quirks=df"))
 	if r.Verdict != Unknown {
