@@ -1,0 +1,144 @@
+package inventory
+
+import (
+	"net/netip"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/betulaydurmuss/sonarfox/internal/packet"
+	"github.com/betulaydurmuss/sonarfox/internal/pcap"
+	"github.com/betulaydurmuss/sonarfox/internal/sigdb"
+)
+
+var t0 = time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
+
+type stack struct {
+	ttl    uint8
+	df     bool
+	win    uint16
+	layout string
+	mss    uint16
+	ws     uint8
+}
+
+var (
+	linux   = stack{64, true, 64240, "M,S,T,N,W", 1460, 7}
+	windows = stack{128, true, 64240, "M,N,W,N,N,S", 1460, 8}
+	apple   = stack{64, true, 65535, "M,N,W,N,N,T,S,E", 1460, 6}
+	scanner = stack{64, false, 1024, "M", 1460, 0}
+)
+
+func ap(s string) netip.AddrPort { return netip.MustParseAddrPort(s) }
+
+func feed(t *testing.T, tr *Tracker, at time.Duration, src, dst string, st stack, hops uint8, flags packet.Flags, tsval uint32) {
+	t.Helper()
+	o, err := packet.Options(st.layout, packet.OptValues{MSS: st.mss, WScale: st.ws, TSval: tsval})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags&packet.SYN == 0 {
+		o, _ = packet.Options("N,N,T", packet.OptValues{TSval: tsval})
+	}
+	frame := packet.Build(packet.Segment{Src: ap(src), Dst: ap(dst), TTL: st.ttl - hops, DF: st.df, ID: 7, Seq: 1, Ack: 1,
+		Flags: flags, Window: st.win, Opts: o})
+	p, err := packet.Decode(pcap.LinkEthernet, frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.Feed(t0.Add(at), p)
+}
+
+func TestHostsFromOpenings(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:50000", "198.51.100.20:443", windows, 0, packet.SYN, 0)
+	feed(t, tr, time.Millisecond, "198.51.100.20:443", "192.0.2.10:50000", linux, 11, packet.SYN|packet.ACK, 5)
+	feed(t, tr, 2*time.Millisecond, "192.0.2.10:50000", "198.51.100.20:443", windows, 0, packet.ACK, 0)
+	feed(t, tr, time.Second, "192.0.2.10:50001", "198.51.100.20:443", windows, 0, packet.SYN, 0)
+
+	st := tr.Stats()
+	if st.Frames != 4 || st.SYN != 2 || st.SYNACK != 1 || st.Hosts != 2 || !st.First.Equal(t0) || !st.Last.Equal(t0.Add(time.Second)) {
+		t.Fatalf("%+v", st)
+	}
+	hosts := tr.Hosts()
+	if len(hosts) != 2 || hosts[0].Addr.String() != "192.0.2.10" {
+		t.Fatalf("%+v", hosts)
+	}
+	c := hosts[0]
+	if c.Guess.Family != "windows" || c.Guess.Verdict != sigdb.Match || c.Guess.Hops != 0 || c.SYNs != 2 || c.Packets != 3 || c.Targets != 1 {
+		t.Fatalf("client %+v", c)
+	}
+	if len(c.Sightings) != 1 || c.Sightings[0].Count != 2 || c.Sightings[0].Peer != "198.51.100.20:443" {
+		t.Fatalf("sightings %+v", c.Sightings[0])
+	}
+	s, ok := tr.Host(netip.MustParseAddr("198.51.100.20"))
+	if !ok || s.Guess.Family != "linux" || s.Guess.From != "synack" || s.Guess.Hops != 11 || len(s.Listening) != 1 || s.Listening[0].Port != 443 {
+		t.Fatalf("server %+v", s)
+	}
+	if s.Guess.Link.Name != "Ethernet or Wi-Fi" {
+		t.Fatalf("link %+v", s.Guess.Link)
+	}
+	if _, ok := tr.Host(netip.MustParseAddr("203.0.113.1")); ok {
+		t.Fatal("unknown host found")
+	}
+}
+
+func TestSharedAddress(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	nat := "203.0.113.50:"
+	feed(t, tr, 0, nat+"40000", "192.0.2.20:443", windows, 14, packet.SYN, 0)
+	feed(t, tr, time.Second, nat+"40001", "192.0.2.20:443", linux, 15, packet.SYN, 1)
+	feed(t, tr, 2*time.Second, nat+"40002", "192.0.2.20:443", apple, 15, packet.SYN, 1)
+	// The same Linux box again, one hop further: not a fourth system.
+	feed(t, tr, 3*time.Second, nat+"40003", "192.0.2.20:443", linux, 16, packet.SYN, 1)
+	h := tr.Hosts()[0]
+	if n := note(h, "shared"); n == nil || !strings.HasPrefix(n.Text, "3 systems") || n.Level != Warn {
+		t.Fatalf("%+v", h.Notes)
+	}
+	if len(h.Sightings) != 4 {
+		t.Fatalf("%d sightings", len(h.Sightings))
+	}
+}
+
+func note(h Host, code string) *Note {
+	for i := range h.Notes {
+		if h.Notes[i].Code == code {
+			return &h.Notes[i]
+		}
+	}
+	return nil
+}
+
+func TestScanner(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	for i := range 20 {
+		feed(t, tr, time.Duration(i)*time.Millisecond, "203.0.113.99:61000", "192.0.2.20:"+strconv.Itoa(1000+i), scanner, 20, packet.SYN, 0)
+	}
+	h := tr.Hosts()[0]
+	if h.Guess.Family != "scanner" || note(h, "crafted") == nil || h.Targets != 20 {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestUnknownFuzzyAndLink(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	odd := stack{255, true, 32768, "M,N,W,N,N,T,S", 1460, 0}
+	feed(t, tr, 0, "192.0.2.30:1", "192.0.2.1:22", odd, 0, packet.SYN, 1)
+	proxied := linux
+	proxied.ttl = 128
+	proxied.mss = 1380
+	proxied.win = 1380 * 44
+	feed(t, tr, 0, "192.0.2.31:1", "192.0.2.1:22", proxied, 3, packet.SYN, 1)
+	hosts := tr.Hosts()
+	u, f := hosts[0], hosts[1]
+	if u.Guess.Family != "unknown" || u.Guess.Name != "Unknown system" || note(u, "unknown") == nil {
+		t.Fatalf("unknown %+v", u.Guess)
+	}
+	if f.Guess.Verdict != sigdb.Fuzzy || f.Guess.Family != "linux" || note(f, "ttl") == nil {
+		t.Fatalf("fuzzy %+v %+v", f.Guess, f.Notes)
+	}
+	if n := note(f, "link"); n == nil || !strings.Contains(n.Text, "WireGuard") || !strings.Contains(n.Text, "MSS of 1380") {
+		t.Fatalf("link %+v", f.Notes)
+	}
+}
