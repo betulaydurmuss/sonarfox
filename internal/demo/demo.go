@@ -44,6 +44,7 @@ type profile struct {
 	ackWin    func(mss uint16) uint16
 	ackLayout string
 	ecn       bool
+	ackIDZero bool // SYN+ACKs carry an IP ID of zero
 	hz        int  // timestamp clock, when the layout sends timestamps
 	offset    bool // timestamps start at a random value per connection
 }
@@ -56,9 +57,9 @@ func times(n uint16) func(uint16) uint16 {
 var (
 	win11 = profile{ttl: 128, df: true, win: fixed(64240), ws: 8, layout: "M,N,W,N,N,S", ackWin: fixed(65535)}
 	win7  = profile{ttl: 128, df: true, win: fixed(8192), ws: 2, layout: "M,N,W,N,N,S"}
-	linux = profile{ttl: 64, df: true, win: times(44), ws: 7, layout: "M,S,T,N,W", ackWin: fixed(65160), hz: 1000, offset: true}
-	old   = profile{ttl: 64, df: true, win: fixed(5840), ws: 2, layout: "M,S,T,N,W", ackWin: fixed(5792), hz: 250}
-	apple = profile{ttl: 64, df: true, win: fixed(65535), ws: 6, layout: "M,N,W,N,N,T,S,E", ecn: true, hz: 1000, offset: true}
+	linux = profile{ttl: 64, df: true, win: times(44), ws: 7, layout: "M,S,T,N,W", ackWin: fixed(65160), ackIDZero: true, hz: 1000, offset: true}
+	old   = profile{ttl: 64, df: true, win: fixed(5840), ws: 2, layout: "M,S,T,N,W", ackWin: fixed(5792), ackIDZero: true, hz: 250}
+	apple = profile{ttl: 64, df: true, win: fixed(65535), ws: 6, layout: "M,N,W,N,N,T,S,E", ecn: true, ackIDZero: true, hz: 1000, offset: true}
 	fbsd  = profile{ttl: 64, df: true, win: fixed(65535), ws: 6, layout: "M,N,W,S,T", hz: 1000}
 	obsd  = profile{ttl: 64, df: true, win: fixed(16384), ws: 6, layout: "M,N,N,S,N,W,N,N,T", hz: 100, offset: true}
 	gear  = profile{ttl: 255, win: fixed(4128), layout: "M"}
@@ -106,7 +107,7 @@ func (g *gen) nextPort(c *host) uint16 {
 // seg fills in what the sending host decides about every packet.
 func (g *gen) seg(from *host, src, dst netip.AddrPort, fl packet.Flags) packet.Segment {
 	s := packet.Segment{Src: src, Dst: dst, TTL: from.p.ttl - from.hops, DF: from.p.df, Flags: fl}
-	if !from.p.idZero {
+	if !from.p.idZero && (!from.p.ackIDZero || !fl.Has(packet.SYN|packet.ACK)) {
 		from.id += 1 + uint16(g.rng.IntN(3)) //nolint:gosec // bounded
 		s.ID = from.id
 	}
