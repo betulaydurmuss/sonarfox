@@ -274,8 +274,11 @@ func Host(w io.Writer, h inventory.Host, format string) error {
 	if g.Link.MTU > 0 {
 		fmt.Fprintf(&b, ", MTU %d: %s", g.Link.MTU, g.Link.Name)
 	}
-	fmt.Fprintf(&b, "; seen %s to %s, %d packets, %d SYN, %d SYN+ACK\n",
-		h.First.UTC().Format(time.TimeOnly), h.Last.UTC().Format(time.TimeOnly), h.Packets, h.SYNs, h.SYNACKs)
+	if h.Packets > 0 {
+		fmt.Fprintf(&b, "; seen %s to %s, %d packets, %d SYN, %d SYN+ACK",
+			h.First.UTC().Format(time.TimeOnly), h.Last.UTC().Format(time.TimeOnly), h.Packets, h.SYNs, h.SYNACKs)
+	}
+	b.WriteString("\n")
 	if len(h.Listening) > 0 {
 		ps := make([]string, len(h.Listening))
 		for i, p := range h.Listening {
@@ -449,7 +452,7 @@ func Signatures(w io.Writer, db *sigdb.DB, format string) error {
 		}
 	}
 	records, sigs := db.Count()
-	_, err := fmt.Fprintf(w, "\n%d systems, %d signatures from %s.\n", records, sigs, strings.Join(db.Sources, ", "))
+	_, err := fmt.Fprintf(w, "\n%s, %s from %s.\n", count(records, "system"), count(sigs, "signature"), strings.Join(db.Sources, ", "))
 	return err
 }
 
@@ -468,4 +471,12 @@ func Dur(d time.Duration) string {
 		return fmt.Sprintf("%d h %d min", int(d.Hours()), int(d.Minutes())%60)
 	}
 	return fmt.Sprintf("%d d %d h", int(d.Hours())/24, int(d.Hours())%24)
+}
+
+// count writes n with the noun, adding an s unless n is one.
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
