@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,42 @@ func TestCaptureJSONAndMarkdown(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}
+	}
+}
+
+func TestHost(t *testing.T) {
+	c := demoCapture(t)
+	h, _ := c.Host(netip.MustParseAddr("203.0.113.130"))
+	for _, f := range []string{Table, Markdown, JSON} {
+		var out bytes.Buffer
+		if err := Host(&out, h, f); err != nil {
+			t.Fatal(err)
+		}
+		s := out.String()
+		want := []string{"Linux 3.x", "fuzzy, 79 of 100", "13 hops", "TTL starts at 128", "Timestamp clock 1000 Hz"}
+		if f == JSON {
+			want = []string{`"addr": "203.0.113.130"`, `"verdict": "fuzzy"`}
+		}
+		if f == Table {
+			want = append(want, "FIELD", "no 64")
+		}
+		if f == Markdown {
+			want = append(want, "| ttl | `128` |", "## Why")
+		}
+		for _, w := range want {
+			if !strings.Contains(s, w) {
+				t.Errorf("%s: missing %q in\n%s", f, w, s)
+			}
+		}
+	}
+	web, _ := c.Host(netip.MustParseAddr("192.0.2.70"))
+	var out bytes.Buffer
+	_ = Host(&out, web, Table)
+	if !strings.Contains(out.String(), "Answered on 22 (") {
+		t.Fatal(out.String())
+	}
+	if err := Host(&out, web, "xml"); err == nil {
+		t.Fatal("bad format accepted")
 	}
 }
 

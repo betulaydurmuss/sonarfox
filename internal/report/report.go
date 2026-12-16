@@ -242,6 +242,144 @@ func mdEscape(s string) string {
 	return strings.NewReplacer("|", `\|`, "*", `\*`, "_", `\_`, "`", "'", "<", "&lt;").Replace(s)
 }
 
+// Host writes everything known about one host.
+func Host(w io.Writer, h inventory.Host, format string) error {
+	if err := checkFormat(format); err != nil {
+		return err
+	}
+	if format == JSON {
+		return writeJSON(w, h)
+	}
+	var b strings.Builder
+	md := format == Markdown
+	head := func(s string) {
+		if md {
+			fmt.Fprintf(&b, "\n## %s\n\n", s)
+		} else {
+			fmt.Fprintf(&b, "\n%s\n", strings.ToUpper(s))
+		}
+	}
+	g := h.Guess
+	if md {
+		fmt.Fprintf(&b, "# %s\n\n", h.Addr)
+	} else {
+		fmt.Fprintf(&b, "%s\n", h.Addr)
+	}
+	verdict := g.Verdict
+	if g.Verdict != sigdb.Unknown {
+		verdict = fmt.Sprintf("%s, %d of 100", g.Verdict, g.Score)
+	}
+	fmt.Fprintf(&b, "%s (%s)\n", g.Name, verdict)
+	fmt.Fprintf(&b, "%d hops away", g.Hops)
+	if g.Link.MTU > 0 {
+		fmt.Fprintf(&b, ", MTU %d: %s", g.Link.MTU, g.Link.Name)
+	}
+	fmt.Fprintf(&b, "; seen %s to %s, %d packets, %d SYN, %d SYN+ACK\n",
+		h.First.UTC().Format(time.TimeOnly), h.Last.UTC().Format(time.TimeOnly), h.Packets, h.SYNs, h.SYNACKs)
+	if len(h.Listening) > 0 {
+		ps := make([]string, len(h.Listening))
+		for i, p := range h.Listening {
+			ps[i] = fmt.Sprintf("%d (%d)", p.Port, p.Count)
+		}
+		fmt.Fprintf(&b, "Answered on %s\n", strings.Join(ps, ", "))
+	}
+	if h.Clock.Rate > 0 {
+		if h.Clock.Hz > 0 {
+			fmt.Fprintf(&b, "Timestamp clock %d Hz over %d connections; the counter alone implies %s up\n", h.Clock.Hz, h.Clock.Flows, Dur(h.Clock.Uptime))
+		} else {
+			fmt.Fprintf(&b, "Timestamp clock %.1f ticks a second over %d connections, near no common rate\n", h.Clock.Rate, h.Clock.Flows)
+		}
+	}
+	if len(h.Notes) > 0 {
+		head("Notes")
+		for _, n := range h.Notes {
+			fmt.Fprintf(&b, "- %s: %s\n", n.Level, n.Text)
+		}
+	}
+	head("Fingerprints")
+	for _, s := range h.Sightings {
+		best := s.Result.Best()
+		name := "no signature"
+		if best.Name != "" {
+			name = fmt.Sprintf("%s %d", best.Name, best.Score)
+		}
+		if md {
+			fmt.Fprintf(&b, "- `%s` x%d, %s\n", s.Key, s.Count, mdEscape(name))
+		} else {
+			fmt.Fprintf(&b, "%4dx  %s\n       %s\n", s.Count, s.Key, name)
+		}
+	}
+	if len(h.Sightings) > 0 {
+		head("Why")
+		if err := checks(&b, bestSighting(h), md); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func bestSighting(h inventory.Host) *inventory.Sighting {
+	best := h.Sightings[0]
+	for _, s := range h.Sightings {
+		if s.Result.Best().Score > best.Result.Best().Score {
+			best = s
+		}
+	}
+	return best
+}
+
+func checks(b *strings.Builder, s *inventory.Sighting, md bool) error {
+	cands := s.Result.Candidates
+	if len(cands) == 0 {
+		b.WriteString("No signature of this kind.\n")
+		return nil
+	}
+	if md {
+		b.WriteString("| Field | Seen |")
+		for _, c := range cands {
+			fmt.Fprintf(b, " %s (%d) |", mdEscape(c.Name), c.Score)
+		}
+		b.WriteString("\n|---|---|" + strings.Repeat("---|", len(cands)) + "\n")
+		for i, ch := range cands[0].Checks {
+			fmt.Fprintf(b, "| %s | `%s` |", ch.Field, ch.Got)
+			for _, c := range cands {
+				x := c.Checks[i]
+				fmt.Fprintf(b, " %s `%s` |", mark(x), mdEscape(x.Want))
+			}
+			b.WriteString("\n")
+		}
+		return nil
+	}
+	tw := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
+	fmt.Fprint(tw, "FIELD\tSEEN")
+	for _, c := range cands {
+		fmt.Fprintf(tw, "\t%s (%d)", c.Name, c.Score)
+	}
+	fmt.Fprintln(tw)
+	for i, ch := range cands[0].Checks {
+		fmt.Fprintf(tw, "%s\t%s", ch.Field, ch.Got)
+		for _, c := range cands {
+			x := c.Checks[i]
+			fmt.Fprintf(tw, "\t%s %s", mark(x), x.Want)
+		}
+		fmt.Fprintln(tw)
+	}
+	return tw.Flush()
+}
+
+func mark(c sigdb.Check) string {
+	switch {
+	case c.Weight == 0:
+		return "·"
+	case c.OK:
+		return "ok"
+	case c.Points > 0:
+		return "~"
+	}
+	return "no"
+}
+
 // Fingerprints writes the distinct fingerprints of a capture.
 func Fingerprints(w io.Writer, fps []inventory.FPStat, format string, unmatched bool) error {
 	if err := checkFormat(format); err != nil {
