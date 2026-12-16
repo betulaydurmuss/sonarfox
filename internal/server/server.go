@@ -20,7 +20,9 @@ import (
 	"net/netip"
 
 	"github.com/betulaydurmuss/sonarfox/internal/capture"
+	"github.com/betulaydurmuss/sonarfox/internal/fingerprint"
 	"github.com/betulaydurmuss/sonarfox/internal/report"
+	"github.com/betulaydurmuss/sonarfox/internal/sigdb"
 )
 
 // Meta describes the running instance to the panel.
@@ -77,6 +79,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/captures/{id}/hosts/{addr}", s.guard(s.host))
 	s.mux.Handle("GET /api/captures/{id}/fingerprints", s.guard(s.fingerprints))
 	s.mux.Handle("GET /api/captures/{id}/report", s.guard(s.report))
+	s.mux.Handle("GET /api/signatures", s.guard(s.signatures))
 	s.mux.Handle("GET /api/stream", s.guard(s.stream))
 	s.mux.Handle("GET /", uiHandler())
 	return s
@@ -149,6 +152,18 @@ func (s *Server) fingerprints(w http.ResponseWriter, r *http.Request) {
 	if c := s.capture(w, r); c != nil {
 		writeJSON(w, http.StatusOK, c.Fingerprints())
 	}
+}
+
+func (s *Server) signatures(w http.ResponseWriter, _ *http.Request) {
+	db := s.opt.Set.DB()
+	records, sigs := db.Count()
+	writeJSON(w, http.StatusOK, struct {
+		*sigdb.DB
+		Records  int            `json:"records"`
+		Count    int            `json:"count"`
+		Families []sigdb.Family `json:"families"`
+		Quirks   any            `json:"quirks"`
+	}{db, records, sigs, sigdb.Families, fingerprint.QuirkOrder})
 }
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
