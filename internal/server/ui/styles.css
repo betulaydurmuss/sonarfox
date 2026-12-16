@@ -300,7 +300,7 @@ pre {
 .os .name { font-weight: 600; }
 .os p { color: var(--muted); margin: 2px 0 8px; font-size: 13px; }
 .os ul { list-style: none; margin: 0; padding: 0; font: 12px/1.7 var(--mono); color: var(--muted); }
-.os ul li { white-space: nowrap; overflow-x: auto; }
+.os ul li { overflow-wrap: anywhere; padding-left: 2em; text-indent: -2em; }
 .glossary { width: 100%; }
 .glossary td:first-child { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; color: var(--accent-ink); }
 

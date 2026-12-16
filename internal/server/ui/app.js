@@ -38,7 +38,7 @@ function h(tag, attrs, ...kids) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const k of kids.flat()) {
+  for (const k of kids.flat(Infinity)) {
     if (k == null || k === false) continue;
     el.append(k instanceof Node ? k : String(k));
   }
@@ -441,7 +441,9 @@ async function fingerprintsPage() {
     const copy = h('button', { class: 'btn small', onclick: (e) => copyText(e.currentTarget, f.suggest) }, 'Copy');
     return h('li', {},
       h('div', { class: 'fp-top' }, tokens(f.key),
-        h('div', { class: 'fp-side' }, h('span', { class: 'name' }, f.result.verdict === 'unknown' || !best ? 'No signature' : best.name), verdictPill(f.result.verdict, best ? best.score : 0))),
+        h('div', { class: 'fp-side' }, f.result.verdict === 'unknown' || !best
+          ? [h('span', { class: 'name' }, 'No signature'), best ? `closest ${best.name}, ${best.score}` : 'none of this kind']
+          : [h('span', { class: 'name' }, best.name), verdictPill(f.result.verdict, best.score)])),
       h('div', { class: 'fp-meta' }, `${f.count}× from `, hosts, more, ' · ',
         h('button', { class: 'linkish', onclick: () => { if (open) ui.open.delete(f.key); else ui.open.add(f.key); fingerprintsPage(); } }, open ? 'Hide signature' : 'As a signature')),
       open ? h('div', {}, h('pre', {}, f.suggest), h('div', { class: 'toolbar', style: 'margin:8px 0 0' }, copy, h('span', { class: 'muted' }, 'Name it, set its family, and pass the file with -sigs.'))) : null);
