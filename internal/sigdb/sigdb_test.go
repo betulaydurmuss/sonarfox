@@ -1,6 +1,7 @@
 package sigdb
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/betulaydurmuss/sonarfox/internal/fingerprint"
@@ -75,5 +76,78 @@ func TestChecksExplainTheScore(t *testing.T) {
 	}
 	if len(r.Candidates) < 2 || r.Candidates[0].Score < r.Candidates[1].Score {
 		t.Fatalf("candidates out of order %+v", r.Candidates)
+	}
+}
+
+func TestUnknown(t *testing.T) {
+	r := Default().Match(fp(t, "syn v4 ttl=255 mss=1460 win=32768 ws=0 opts=M,N,W,N,N,T,S quirks=df"))
+	if r.Verdict != Unknown {
+		t.Fatalf("%s %+v", r.Verdict, r.Best())
+	}
+	if r := (&DB{}).Match(fp(t, "syn v4 ttl=64 win=1")); r.Verdict != Unknown || len(r.Candidates) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestVersionAndKindFilter(t *testing.T) {
+	db, _ := Load(strings.NewReader("os Six\nfamily other\nsyn v=6 ttl=64\nos Ack\nfamily other\nsynack ttl=64\n"), "t")
+	if r := db.Match(fp(t, "syn v4 ttl=64 win=1")); len(r.Candidates) != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if r := db.Match(fp(t, "syn v6 ttl=64 win=1")); r.Best().Name != "Six" || r.Best().Score != 100 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	src := `family linux
+os
+os A
+family martian
+syn ttl=abc
+syn ttl=64 ttl=64
+syn bogus=1
+syn win=mss*x
+syn opts=M,Q
+syn quirks=odd
+syn v=5
+syn mss
+syn ttl=*
+weird line
+os Empty
+`
+	_, err := Load(strings.NewReader(src), "mine.sigs")
+	if err == nil {
+		t.Fatal("bad file loaded")
+	}
+	for _, want := range []string{"mine.sigs:1:", "mine.sigs:2:", ":4: unknown family", ":5: ttl", ":6: ttl given twice", ":7: bogus", ":8: win", ":9: opts", ":10: quirks", ":11: v", ":12:", ":13: syn names no field", ":14: unknown keyword", `"Empty" has no syn`, `"A" has no syn`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in\n%v", want, err)
+		}
+	}
+}
+
+func TestWildcardsAndComments(t *testing.T) {
+	db, err := Load(strings.NewReader("# header\nos Any # trailing\nnote anything goes\nsyn ttl=* win=* opts=M\n"), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db.OS[0].Note != "anything goes" || db.OS[0].Family != "other" {
+		t.Fatalf("%+v", db.OS[0])
+	}
+	r := db.Match(fp(t, "syn v4 ttl=32 win=7 opts=M quirks=bad"))
+	if r.Best().Score != 100 {
+		t.Fatalf("%+v", r.Best())
+	}
+}
+
+func TestVerdictFor(t *testing.T) {
+	for score, want := range map[int]string{100: Match, 85: Match, 84: Fuzzy, 60: Fuzzy, 59: Unknown, 0: Unknown} {
+		if got := VerdictFor(score); got != want {
+			t.Errorf("%d: %s", score, got)
+		}
+	}
+	if FamilyLabel("nope") != "nope" || FamilyLabel("bsd") != "BSD" {
+		t.Fatal("labels")
 	}
 }
