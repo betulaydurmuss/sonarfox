@@ -1,0 +1,19 @@
+# Serves the capture files in ./captures read-only. The container listens on
+# all of its own interfaces, but the panel is published on the host's
+# loopback only.
+services:
+  sonarfox:
+    build:
+      context: ..
+    image: sonarfox:local
+    command: ["serve", "-addr", "0.0.0.0:8761", "-listen-any", "-max-upload", "0", "/captures/*.pcap*"]
+    environment:
+      SONARFOX_TOKEN: ${SONARFOX_TOKEN:-change-me}
+    volumes:
+      - ./captures:/captures:ro
+    ports:
+      - "127.0.0.1:8761:8761"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
