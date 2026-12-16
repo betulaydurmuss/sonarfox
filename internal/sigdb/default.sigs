@@ -1,0 +1,50 @@
+# Built-in sonarfox signatures.
+#
+# Each record starts with "os <name>" and takes a "family" and an optional
+# "note". Its "syn" and "synack" lines describe the opening packets the
+# stack sends by default. A field left out matches anything; a field may
+# list alternatives with commas (opts and quirks, whose values hold
+# commas themselves, separate them with "|"):
+#
+#   v=          IP version, 4 or 6
+#   ttl=        the initial TTL: 32, 64, 128 or 255
+#   mss=        the maximum segment size
+#   win=        the window: a number, mss*N or mtu*N
+#   ws=         the window scale shift, "-" when the option is absent
+#   opts=       the option order: M mss, N no-op, W window scale,
+#               S SACK permitted, T timestamps, E end of list
+#   quirks=     every quirk the packet shows ("-" for none); "ecn" and
+#               "flow" are configuration and never count against a match
+#
+# The values come from the stacks' documented defaults. Tuned hosts,
+# middleboxes that rewrite options and virtual machines behind a host's
+# NAT all shift them, which is why matches are scored rather than exact.
+
+os Windows 10, 11 or Server 2016 and later
+family windows
+note Timestamps stay off unless enabled; the scale follows the auto-tuning level.
+syn ttl=128 win=64240,65535,mss*44 ws=8 opts=M,N,W,N,N,S quirks=df,id+
+syn ttl=128 win=64240,65535,mss*44 ws=8 opts=M,N,W,S,T quirks=df,id+
+synack ttl=128 win=65535,64000,8192,mss*44 ws=8,0 opts=M,N,W,N,N,S quirks=df,id+
+synack ttl=128 win=65535,64000,8192 ws=8,0 opts=M,N,W,S,T quirks=df,id+
+
+os Windows 7 or 8
+family windows
+syn ttl=128 win=8192 ws=2,8 opts=M,N,W,N,N,S quirks=df,id+
+
+os Windows XP or Server 2003
+family windows
+syn ttl=128 win=65535,64240,16384 ws=- opts=M,N,N,S quirks=df,id+
+
+os Linux 3.x and later, Android
+family linux
+note Initial window of ten segments; Android phones carry the same stack.
+syn ttl=64 win=mss*44,mss*45,mss*20,mss*10,64240,65535,29200 ws=7,6,8,9,10 opts=M,S,T,N,W quirks=df,id+
+syn ttl=64 win=mss*44,mss*20,64240,29200 ws=7,6,8,9,10 opts=M,N,N,S,N,W quirks=df,id+
+synack ttl=64 win=65160,64240,28960,mss*44,mss*45,mss*20 ws=7,6,8,9,10 opts=M,S,T,N,W quirks=df
+synack ttl=64 win=65160,64240,28960,mss*44,mss*20 ws=7,6,8,9,10 opts=M,N,N,S,N,W quirks=df
+
+os Linux 2.6
+family linux
+syn ttl=64 win=mss*4,5840 ws=2,5,6,7 opts=M,S,T,N,W quirks=df,id+
+synack ttl=64 win=5792,5840 ws=2,5,6,7 opts=M,S,T,N,W|M,N,N,S,N,W quirks=df
