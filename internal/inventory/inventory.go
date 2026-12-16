@@ -326,7 +326,8 @@ func (h *Host) snapshot() Host {
 	}
 	slices.SortStableFunc(c.Sightings, func(a, b *Sighting) int { return a.First.Compare(b.First) })
 	c.Targets = len(h.targets)
-	c.Listening = c.Listening[:0:0]
+	// Empty lists stay lists in JSON.
+	c.Listening = []PortCount{}
 	for p, n := range h.listen {
 		c.Listening = append(c.Listening, PortCount{p, n})
 	}
@@ -375,7 +376,7 @@ func guess(ss []*Sighting) Guess {
 }
 
 func notes(h *Host) []Note {
-	var out []Note
+	out := []Note{}
 	add := func(level, code, format string, a ...any) {
 		out = append(out, Note{level, code, fmt.Sprintf(format, a...)})
 	}
