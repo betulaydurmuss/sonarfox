@@ -425,6 +425,34 @@ func bestName(r sigdb.Result) string {
 	return fmt.Sprintf("%s (%d)", b.Name, b.Score)
 }
 
+// Signatures writes the signature database.
+func Signatures(w io.Writer, db *sigdb.DB, format string) error {
+	if err := checkFormat(format); err != nil {
+		return err
+	}
+	switch format {
+	case JSON:
+		return writeJSON(w, db)
+	case Markdown:
+		var b strings.Builder
+		b.WriteString("| System | Family | Signatures | Source |\n|---|---|---:|---|\n")
+		for _, o := range db.OS {
+			fmt.Fprintf(&b, "| %s | %s | %d | %s:%d |\n", mdEscape(o.Name), o.Family, len(o.Sigs), mdEscape(o.Source), o.Line)
+		}
+		_, err := io.WriteString(w, b.String())
+		return err
+	}
+	for _, o := range db.OS {
+		fmt.Fprintf(w, "%s  [%s]  %s:%d\n", o.Name, o.Family, o.Source, o.Line)
+		for _, s := range o.Sigs {
+			fmt.Fprintf(w, "    %s\n", s.Text)
+		}
+	}
+	records, sigs := db.Count()
+	_, err := fmt.Fprintf(w, "\n%d systems, %d signatures from %s.\n", records, sigs, strings.Join(db.Sources, ", "))
+	return err
+}
+
 // Dur prints a duration the way people say it.
 func Dur(d time.Duration) string {
 	switch {

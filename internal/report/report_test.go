@@ -164,6 +164,22 @@ func TestFingerprints(t *testing.T) {
 	}
 }
 
+func TestSignatures(t *testing.T) {
+	db := sigdb.Default()
+	for _, f := range []string{Table, Markdown, JSON} {
+		var out bytes.Buffer
+		if err := Signatures(&out, db, f); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "OpenBSD") {
+			t.Fatalf("%s:\n%s", f, out.String())
+		}
+	}
+	if err := Signatures(&bytes.Buffer{}, db, "xml"); err == nil {
+		t.Fatal("bad format accepted")
+	}
+}
+
 func TestDur(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0: "0 s", 250 * time.Millisecond: "250 ms", 1500 * time.Millisecond: "1.5 s",
