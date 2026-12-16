@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/betulaydurmuss/sonarfox/internal/capture"
+	"github.com/betulaydurmuss/sonarfox/internal/fingerprint"
 	"github.com/betulaydurmuss/sonarfox/internal/inventory"
 	"github.com/betulaydurmuss/sonarfox/internal/report"
 	"github.com/betulaydurmuss/sonarfox/internal/sigdb"
@@ -20,6 +21,7 @@ func init() {
 	register(command{"scan", "list the hosts in captures and what they run", scanCmd})
 	register(command{"host", "show everything known about one host", hostCmd})
 	register(command{"fp", "list the distinct fingerprints in captures", fpCmd})
+	register(command{"explain", "score one fingerprint line against the signatures", explainCmd})
 	register(command{"sigs", "list the signatures or check a signature file", sigsCmd})
 }
 
@@ -194,6 +196,56 @@ func fpCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return report.Fingerprints(stdout, c.Fingerprints(), *format, *unmatched)
+}
+
+func explainCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("explain", stderr, `"syn v4 ttl=64 mss=1460 win=mss*44 ws=7 opts=M,S,T,N,W quirks=df,id+"`)
+	sigs := fs.String("sigs", "", "extra signature file to match against as well")
+	format := fs.String("format", "table", "output: table, json or markdown")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		fs.Usage()
+		return errUsage
+	}
+	f, err := fingerprint.Parse(strings.Join(fs.Args(), " "))
+	if err != nil {
+		return err
+	}
+	db, err := loadDB(*sigs)
+	if err != nil {
+		return err
+	}
+	// Explain as a host seen once, which is what report.Host prints.
+	h := inventory.Host{
+		Sightings: []*inventory.Sighting{{Key: f.String(), FP: f, Count: 1, Result: db.Match(f)}},
+	}
+	res := h.Sightings[0].Result
+	h.Guess = inventory.Guess{Name: res.Best().Name, Family: res.Best().Family, Verdict: res.Verdict, Score: res.Best().Score,
+		From: f.Kind, Hops: f.Hops, Version: f.Version, Link: fingerprint.LinkFor(f.MSS, f.Version)}
+	if res.Verdict == sigdb.Unknown {
+		h.Guess.Name, h.Guess.Family = "Unknown system", "unknown"
+	}
+	if *format == report.JSON {
+		return report.Host(stdout, h, *format)
+	}
+	var b strings.Builder
+	if err := report.Host(&b, h, *format); err != nil {
+		return err
+	}
+	// The host header has no address here; start at the system line.
+	out := b.String()
+	if i := strings.Index(out, "\n"); i >= 0 {
+		out = strings.TrimLeft(out[i+1:], "\n")
+	}
+	if _, err := io.WriteString(stdout, out); err != nil {
+		return err
+	}
+	if res.Verdict != sigdb.Match {
+		_, err = fmt.Fprintf(stdout, "\nTo teach sonarfox this stack, name it and add to a -sigs file:\n\n%s", sigdb.Suggest(f))
+	}
+	return err
 }
 
 func sigsCmd(args []string, stdout, stderr io.Writer) error {
