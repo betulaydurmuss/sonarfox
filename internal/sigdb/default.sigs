@@ -48,3 +48,44 @@ os Linux 2.6
 family linux
 syn ttl=64 win=mss*4,5840 ws=2,5,6,7 opts=M,S,T,N,W quirks=df,id+
 synack ttl=64 win=5792,5840 ws=2,5,6,7 opts=M,S,T,N,W|M,N,N,S,N,W quirks=df
+
+os macOS or iOS
+family apple
+note Sends timestamps and closes the options with an end-of-list marker.
+syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E quirks=df,id+
+syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E quirks=df
+synack ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E|M,N,W,N,N,S,E quirks=df
+
+os FreeBSD
+family bsd
+syn ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df,id+
+syn ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df
+synack ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df,id+|df
+
+os OpenBSD
+family bsd
+note Randomised IP IDs; the long option layout is distinctive.
+syn ttl=64 win=16384 ws=3,6 opts=M,N,N,S,N,W,N,N,T quirks=df,id+
+synack ttl=64 win=16384 ws=3,6 opts=M,N,N,S,N,W,N,N,T quirks=df,id+
+
+os Router or switch management plane
+family network
+note Old-style stacks answer with only an MSS and a TTL of 255.
+syn ttl=255 win=4128,4096,16384 ws=- opts=M quirks=-
+synack ttl=255 win=4128,4096,16384 ws=- opts=M quirks=-
+
+os Small embedded stack
+family embedded
+note Cameras, printers and sensors: one MSS option and a window of a few segments.
+syn ttl=64,255 win=mss*1,mss*2,mss*4,2920,5840 ws=- opts=M quirks=-|id-
+synack ttl=64,255 win=mss*1,mss*2,mss*4,2920,5840 ws=- opts=M quirks=-|id-
+
+os Half-open SYN scanner
+family scanner
+note Raw SYN probes with a tiny window and a lone MSS option; nothing real opens a connection like this.
+syn ttl=32,64 mss=1460,1360,1024,536,265 win=1024,2048,3072,4096 ws=- opts=M quirks=-
+
+os Crafted SYN without options
+family scanner
+note Every real stack sends at least an MSS.
+syn opts=- quirks=-|id-|df
