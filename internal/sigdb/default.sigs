@@ -60,7 +60,7 @@ os FreeBSD
 family bsd
 syn ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df,id+
 syn ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df
-synack ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T quirks=df,id+|df
+synack ttl=64 win=65535 ws=6,9,10 opts=M,N,W,S,T|M,N,W,S,E quirks=df,id+|df
 
 os OpenBSD
 family bsd
