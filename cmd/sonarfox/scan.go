@@ -20,6 +20,7 @@ func init() {
 	register(command{"scan", "list the hosts in captures and what they run", scanCmd})
 	register(command{"host", "show everything known about one host", hostCmd})
 	register(command{"fp", "list the distinct fingerprints in captures", fpCmd})
+	register(command{"sigs", "list the signatures or check a signature file", sigsCmd})
 }
 
 // loadDB returns the built-in signatures plus those in extra, if named.
@@ -193,4 +194,26 @@ func fpCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return report.Fingerprints(stdout, c.Fingerprints(), *format, *unmatched)
+}
+
+func sigsCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("sigs", stderr, "")
+	check := fs.String("check", "", "check a signature file and list what it adds")
+	format := fs.String("format", "table", "output: table, json or markdown")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *check != "" {
+		f, err := os.Open(*check) //nolint:gosec // reading the file the user named is the point
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		db, err := sigdb.Load(f, filepath.Base(*check))
+		if err != nil {
+			return err
+		}
+		return report.Signatures(stdout, db, *format)
+	}
+	return report.Signatures(stdout, sigdb.Default(), *format)
 }
