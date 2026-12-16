@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -173,5 +174,84 @@ func TestIrregularClock(t *testing.T) {
 	h := tr.Hosts()[0]
 	if h.Clock.Hz != 0 || h.Clock.Rate != 500 || note(h, "clock") != nil {
 		t.Fatalf("%+v", h.Clock)
+	}
+}
+
+func TestLimitsAndSkips(t *testing.T) {
+	tr := New(sigdb.Default(), 2)
+	for i, a := range []string{"192.0.2.1:1", "192.0.2.2:1", "192.0.2.3:1"} {
+		feed(t, tr, time.Duration(i), a, "198.51.100.1:80", linux, 0, packet.SYN, 1)
+	}
+	tr.Skip(t0, packet.ErrNotTCP)
+	tr.Skip(t0, errors.New("cut"))
+	st := tr.Stats()
+	if st.Hosts != 2 || st.Dropped != 1 || st.NotTCP != 1 || st.Broken != 1 || st.Frames != 5 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestSnapshotIsIndependent(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:50000", "198.51.100.20:443", linux, 0, packet.SYN, 1)
+	h := tr.Hosts()[0]
+	h.Sightings[0].Count = 99
+	if tr.Hosts()[0].Sightings[0].Count != 1 {
+		t.Fatal("snapshot shares sightings")
+	}
+}
+
+func TestSummaryAndFingerprints(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:1", "198.51.100.20:443", windows, 0, packet.SYN, 0)
+	feed(t, tr, 0, "192.0.2.11:1", "198.51.100.20:443", windows, 0, packet.SYN, 0)
+	feed(t, tr, 0, "198.51.100.20:443", "192.0.2.10:1", linux, 12, packet.SYN|packet.ACK, 1)
+	odd := stack{255, true, 32768, "M,N,W,N,N,T,S", 1460, 0}
+	feed(t, tr, 0, "192.0.2.30:1", "192.0.2.1:22", odd, 0, packet.SYN, 1)
+	hosts := tr.Hosts()
+	s := Summarize(hosts)
+	if s.Hosts != 4 || s.Fingerprints != 3 {
+		t.Fatalf("%+v", s)
+	}
+	count := func(cs []Count, id string) int {
+		for _, c := range cs {
+			if c.ID == id {
+				return c.Count
+			}
+		}
+		return -1
+	}
+	if count(s.Families, "windows") != 2 || count(s.Families, "linux") != 1 || count(s.Families, "unknown") != 1 {
+		t.Fatalf("families %+v", s.Families)
+	}
+	if count(s.Hops, "0") != 3 || count(s.Hops, "10-19") != 1 || count(s.Verdicts, sigdb.Match) != 3 || count(s.Links, "Ethernet or Wi-Fi") != 4 {
+		t.Fatalf("%+v", s)
+	}
+	fps := Fingerprints(hosts)
+	if len(fps) != 3 || fps[0].Result.Verdict != sigdb.Unknown || fps[1].Count != 2 || len(fps[1].Hosts) != 2 {
+		t.Fatalf("%+v", fps)
+	}
+	if !strings.HasPrefix(fps[0].Suggest, "os New system\n") {
+		t.Fatal(fps[0].Suggest)
+	}
+}
+
+func TestRowOf(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:50000", "198.51.100.20:443", windows, 0, packet.SYN, 0)
+	feed(t, tr, 0, "198.51.100.20:443", "192.0.2.10:50000", linux, 11, packet.SYN|packet.ACK, 5)
+	feed(t, tr, 0, "198.51.100.20:22", "192.0.2.10:50001", linux, 11, packet.SYN|packet.ACK, 5)
+	for i := range 20 {
+		feed(t, tr, 0, "203.0.113.99:61000", "192.0.2.20:"+strconv.Itoa(1000+i), scanner, 20, packet.SYN, 0)
+	}
+	hosts := tr.Hosts()
+	c, s, x := RowOf(hosts[0]), RowOf(hosts[1]), RowOf(hosts[2])
+	if c.Role != "client" || c.Worst != "" || len(c.Ports) != 0 || c.Name == "" {
+		t.Fatalf("%+v", c)
+	}
+	if s.Role != "server" || len(s.Ports) != 2 || s.Ports[0] != 22 || s.Hops != 11 || s.MTU != 1500 {
+		t.Fatalf("%+v", s)
+	}
+	if x.Worst != Bad || x.Notes != 2 {
+		t.Fatalf("%+v", x)
 	}
 }
