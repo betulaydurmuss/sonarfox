@@ -142,3 +142,36 @@ func TestUnknownFuzzyAndLink(t *testing.T) {
 		t.Fatalf("link %+v", f.Notes)
 	}
 }
+
+func TestClock(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:50000", "198.51.100.20:443", linux, 0, packet.SYN, 1_000_000)
+	// One flow over four seconds at 1000 Hz, another at a random offset.
+	for i := 1; i <= 4; i++ {
+		feed(t, tr, time.Duration(i)*time.Second, "192.0.2.10:50000", "198.51.100.20:443", linux, 0, packet.ACK, 1_000_000+uint32(i)*1000)
+	}
+	feed(t, tr, 5*time.Second, "192.0.2.10:50001", "198.51.100.20:443", linux, 0, packet.SYN, 4_000_000_000)
+	feed(t, tr, 7*time.Second, "192.0.2.10:50001", "198.51.100.20:443", linux, 0, packet.ACK, 4_000_002_002)
+	h := tr.Hosts()[0]
+	if h.Clock.Hz != 1000 || h.Clock.Flows != 2 || note(h, "clock") == nil {
+		t.Fatalf("%+v", h.Clock)
+	}
+	if h.Clock.Uptime != 4_000_002_002*time.Millisecond {
+		t.Fatalf("uptime %v", h.Clock.Uptime)
+	}
+	// Packets from hosts that never opened anything do not make hosts.
+	feed(t, tr, 8*time.Second, "198.51.100.99:80", "192.0.2.10:50000", linux, 0, packet.ACK, 1)
+	if len(tr.Hosts()) != 1 {
+		t.Fatal("mid-stream host created")
+	}
+}
+
+func TestIrregularClock(t *testing.T) {
+	tr := New(sigdb.Default(), 0)
+	feed(t, tr, 0, "192.0.2.10:50000", "198.51.100.20:443", linux, 0, packet.SYN, 0)
+	feed(t, tr, 2*time.Second, "192.0.2.10:50000", "198.51.100.20:443", linux, 0, packet.ACK, 1000)
+	h := tr.Hosts()[0]
+	if h.Clock.Hz != 0 || h.Clock.Rate != 500 || note(h, "clock") != nil {
+		t.Fatalf("%+v", h.Clock)
+	}
+}
