@@ -389,3 +389,48 @@ func quirkList(v string) ([]string, error) {
 	slices.SortFunc(parts, func(a, b string) int { return quirkRank[a] - quirkRank[b] })
 	return slices.Compact(parts), nil
 }
+
+// Link is a guess at the path a host sits behind, from its MSS.
+type Link struct {
+	MTU  int    `json:"mtu"`
+	Name string `json:"name"`
+}
+
+var links = []struct {
+	mtu  int
+	name string
+}{
+	{65535, "loopback"},
+	{65536, "loopback"},
+	{16436, "loopback"},
+	{9000, "jumbo frames"},
+	{1500, "Ethernet or Wi-Fi"},
+	{1492, "PPPoE (DSL)"},
+	{1480, "IP-in-IP or 6in4 tunnel"},
+	{1476, "GRE tunnel"},
+	{1450, "VXLAN overlay"},
+	{1440, "IPsec or L2TP"},
+	{1420, "WireGuard"},
+	{1400, "VPN or tunnel"},
+	{1280, "IPv6 minimum, likely a tunnel"},
+	{576, "minimum-size path"},
+}
+
+// LinkFor guesses the link from an MSS. It returns the zero Link when the
+// MSS is absent.
+func LinkFor(mss, version int) Link {
+	if mss <= 0 {
+		return Link{}
+	}
+	hdr := 40
+	if version == 6 {
+		hdr = 60
+	}
+	mtu := mss + hdr
+	for _, l := range links {
+		if l.mtu == mtu {
+			return Link{MTU: mtu, Name: l.name}
+		}
+	}
+	return Link{MTU: mtu, Name: "unusual MTU"}
+}

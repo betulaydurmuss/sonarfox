@@ -162,3 +162,25 @@ func TestInitialTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkFor(t *testing.T) {
+	cases := []struct {
+		mss, v int
+		name   string
+	}{
+		{1460, 4, "Ethernet or Wi-Fi"},
+		{1440, 6, "Ethernet or Wi-Fi"},
+		{1452, 4, "PPPoE (DSL)"},
+		{1380, 4, "WireGuard"},
+		{1220, 6, "IPv6 minimum, likely a tunnel"},
+		{1000, 4, "unusual MTU"},
+	}
+	for _, c := range cases {
+		if l := LinkFor(c.mss, c.v); l.Name != c.name {
+			t.Errorf("%d v%d: %+v", c.mss, c.v, l)
+		}
+	}
+	if LinkFor(-1, 4) != (Link{}) {
+		t.Fatal("absent MSS should give no link")
+	}
+}
