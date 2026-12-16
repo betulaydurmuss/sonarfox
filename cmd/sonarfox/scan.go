@@ -96,7 +96,11 @@ func (cf captureFlags) open(args []string) (*capture.Capture, error) {
 	if err != nil {
 		return nil, err
 	}
-	return load(context.Background(), args, db, os.Stdin)
+	names, err := expand(args)
+	if err != nil {
+		return nil, err
+	}
+	return load(context.Background(), names, db, os.Stdin)
 }
 
 func scanCmd(args []string, stdout, stderr io.Writer) error {
