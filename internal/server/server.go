@@ -80,6 +80,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/captures/{id}/fingerprints", s.guard(s.fingerprints))
 	s.mux.Handle("GET /api/captures/{id}/report", s.guard(s.report))
 	s.mux.Handle("GET /api/signatures", s.guard(s.signatures))
+	s.mux.Handle("POST /api/explain", s.guard(s.explain))
 	s.mux.Handle("GET /api/stream", s.guard(s.stream))
 	s.mux.Handle("GET /", uiHandler())
 	return s
@@ -164,6 +165,33 @@ func (s *Server) signatures(w http.ResponseWriter, _ *http.Request) {
 		Families []sigdb.Family `json:"families"`
 		Quirks   any            `json:"quirks"`
 	}{db, records, sigs, sigdb.Families, fingerprint.QuirkOrder})
+}
+
+// Explanation is what the database makes of one fingerprint line.
+type Explanation struct {
+	FP      fingerprint.Fingerprint `json:"fp"`
+	Key     string                  `json:"key"`
+	Result  sigdb.Result            `json:"result"`
+	Link    fingerprint.Link        `json:"link"`
+	Suggest string                  `json:"suggest"`
+}
+
+// explain scores a fingerprint line posted as the body.
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "a fingerprint is one short line")
+		return
+	}
+	f, err := fingerprint.Parse(strings.TrimSpace(string(b)))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, Explanation{
+		FP: f, Key: f.String(), Result: s.opt.Set.DB().Match(f),
+		Link: fingerprint.LinkFor(f.MSS, f.Version), Suggest: sigdb.Suggest(f),
+	})
 }
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
