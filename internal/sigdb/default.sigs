@@ -52,9 +52,9 @@ synack ttl=64 win=5792,5840 ws=2,5,6,7 opts=M,S,T,N,W|M,N,N,S,N,W quirks=df
 os macOS or iOS
 family apple
 note Sends timestamps and closes the options with an end-of-list marker.
-syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E quirks=df,id+
-syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E quirks=df
-synack ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E,E|M,N,W,N,N,S,E quirks=df
+syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E quirks=df,id+
+syn ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E quirks=df
+synack ttl=64 win=65535 ws=6,5,4,3 opts=M,N,W,N,N,T,S,E|M,N,W,N,N,S,E quirks=df
 
 os FreeBSD
 family bsd
