@@ -154,6 +154,26 @@ func TestWildcardsAndComments(t *testing.T) {
 	}
 }
 
+func TestSuggestAndMerge(t *testing.T) {
+	f := fp(t, "synack v6 ttl=255 hops=4 mss=1220 win=mss*8 ws=3 opts=M,N,W,T quirks=flow,data")
+	text := Suggest(f)
+	extra, err := Load(strings.NewReader(text), "extra.sigs")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	db := Default()
+	before, _ := db.Count()
+	db.Merge(extra)
+	after, _ := db.Count()
+	if after != before+1 || len(db.Sources) != 2 {
+		t.Fatalf("%d → %d, %v", before, after, db.Sources)
+	}
+	r := db.Match(f)
+	if r.Best().Name != "New system" || r.Best().Score != 100 || r.Best().Source != "extra.sigs" {
+		t.Fatalf("%+v", r.Best())
+	}
+}
+
 func TestVerdictFor(t *testing.T) {
 	for score, want := range map[int]string{100: Match, 85: Match, 84: Fuzzy, 60: Fuzzy, 59: Unknown, 0: Unknown} {
 		if got := VerdictFor(score); got != want {

@@ -264,6 +264,12 @@ func checkWin(w string) error {
 	return nil
 }
 
+// Merge adds the records of other after those of db.
+func (db *DB) Merge(other *DB) {
+	db.OS = append(db.OS, other.OS...)
+	db.Sources = append(db.Sources, other.Sources...)
+}
+
 // Count returns the number of records and of signature lines.
 func (db *DB) Count() (records, sigs int) {
 	for _, o := range db.OS {
@@ -538,4 +544,15 @@ func dashAll(v []string) []string {
 		out[i] = orDash(s)
 	}
 	return out
+}
+
+// Suggest writes a signature record that matches f exactly, for a user
+// to name and add to a file of their own.
+func Suggest(f fingerprint.Fingerprint) string {
+	var b strings.Builder
+	b.WriteString("os New system\nfamily other\n")
+	// The MSS depends on the path, not the stack, so it is left open.
+	fmt.Fprintf(&b, "%s v=%d ttl=%d win=%s ws=%s opts=%s quirks=%s\n",
+		f.Kind, f.Version, f.InitTTL, f.WinRule, numOrDash(f.WScale), orDash(f.Layout), orDash(strings.Join(f.Quirks, ",")))
+	return b.String()
 }
