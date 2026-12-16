@@ -336,6 +336,9 @@ func windowFromRule(rule string, mss, version int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if n != rule && mss <= 0 {
+		return 0, errors.New("a window rule needs an mss")
+	}
 	if base > 0 {
 		v *= base
 	}

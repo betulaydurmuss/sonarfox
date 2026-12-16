@@ -132,6 +132,7 @@ func TestParseErrors(t *testing.T) {
 		"syn v4 ttl=64",
 		"syn v4 ttl=64 win=1 win=2",
 		"syn v4 ttl=300 win=1",
+		"syn v4 ttl=64 win=mss*44",
 		"syn v4 ttl=64 mss=1460 win=mss*100",
 		"syn v4 ttl=64 win=1 opts=M,X",
 		"syn v4 ttl=64 win=1 quirks=weird",
