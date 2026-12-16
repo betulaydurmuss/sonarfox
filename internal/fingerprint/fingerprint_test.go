@@ -121,3 +121,43 @@ func TestNoOptionsAndUnknownKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestParseErrors(t *testing.T) {
+	for _, s := range []string{
+		"",
+		"syn",
+		"ack v4 ttl=64 win=1",
+		"syn v5 ttl=64 win=1",
+		"syn v4 win=1",
+		"syn v4 ttl=64",
+		"syn v4 ttl=64 win=1 win=2",
+		"syn v4 ttl=300 win=1",
+		"syn v4 ttl=64 mss=1460 win=mss*100",
+		"syn v4 ttl=64 win=1 opts=M,X",
+		"syn v4 ttl=64 win=1 quirks=weird",
+		"syn v4 ttl=64 win=1 color=red",
+		"syn v4 ttl=64 win=1 nokey",
+	} {
+		if _, err := Parse(s); err == nil {
+			t.Errorf("%q parsed", s)
+		}
+	}
+}
+
+func TestParseNormalises(t *testing.T) {
+	f, err := Parse("synack v4 ttl=60 mss=1460 win=64240 ws=8 opts=M,N,W,N,N,S quirks=id+,df")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.InitTTL != 64 || f.Hops != 0 || f.WinRule != "mss*44" || !slices.Equal(f.Quirks, []string{"df", "id+"}) {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestInitialTTL(t *testing.T) {
+	for in, want := range map[int]int{1: 32, 32: 32, 33: 64, 64: 64, 100: 128, 128: 128, 129: 255, 255: 255} {
+		if got := InitialTTL(in); got != want {
+			t.Errorf("%d: %d", in, got)
+		}
+	}
+}
