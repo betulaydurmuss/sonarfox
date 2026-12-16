@@ -406,6 +406,9 @@ func notes(h *Host) []Note {
 	if h.Guess.Family == "scanner" {
 		add(Bad, "crafted", "The opening packets look hand-made rather than sent by an operating system: %s.", strings.ToLower(h.Guess.Name))
 	}
+	if h.Targets >= 16 && h.SYNACKs == 0 {
+		add(Bad, "probing", "Sent SYNs to %d different host and port pairs.", h.Targets)
+	}
 	switch h.Guess.Verdict {
 	case sigdb.Unknown:
 		add(Info, "unknown", "No signature fits. The fingerprint can be turned into one on the Fingerprints page.")

@@ -116,7 +116,7 @@ func TestScanner(t *testing.T) {
 		feed(t, tr, time.Duration(i)*time.Millisecond, "203.0.113.99:61000", "192.0.2.20:"+strconv.Itoa(1000+i), scanner, 20, packet.SYN, 0)
 	}
 	h := tr.Hosts()[0]
-	if h.Guess.Family != "scanner" || note(h, "crafted") == nil || h.Targets != 20 {
+	if h.Guess.Family != "scanner" || note(h, "crafted") == nil || note(h, "probing") == nil || h.Targets != 20 {
 		t.Fatalf("%+v", h)
 	}
 }
